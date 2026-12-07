@@ -1,0 +1,115 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH b4-apply 1  "b4 0.1.0" 
+.SH NAME
+b4\-apply \- Change bookings and categories in a vault, and prove the result
+.SH SYNOPSIS
+\fBb4 apply\fR [\fB\-\-db\fR] [\fB\-\-out\fR] [\fB\-\-in\-place\fR] [\fB\-\-vault\fR] [\fB\-\-backup\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-dry\-run\fR] [\fB\-\-no\-header\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-self\-test\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIVAULT\fR> [\fICHANGES\fR] 
+.SH DESCRIPTION
+Change bookings and categories in a vault, and prove the result
+.PP
+Read the changes from CHANGES (a JSON file, or \- for standard input): categories and notes of bookings, splits of bookings into parts, and new, renamed, merged or deleted categories and their keyword rules. See the examples for the format.
+.PP
+Each change is made on the stored bytes of the records it concerns; every other byte of the vault stays as Banking4 wrote it. Before anything is written, the new vault is read back with the same reader as every vault and compared with the old one: its bytes may differ only where the changes were stored, it must load like the old one, and every record must equal the old one plus exactly the planned changes. If any of that fails, nothing is written.
+.PP
+With \-\-out the checked vault goes to a new file and VAULT is not touched. With \-\-in\-place VAULT is replaced, but only while Banking4 is not running and only if the file has not changed since it was read; the old file is first copied to \-\-backup, and the new one is renamed into place, so VAULT is at every moment either whole old or whole new. \-\-dry\-run checks without writing.
+.PP
+The password is asked for as with `b4 decrypt`.
+.SH OPTIONS
+.TP
+\fB\-\-out\fR \fI<FILE>\fR
+Write the changed vault to this new file
+.TP
+\fB\-\-in\-place\fR
+Replace VAULT with the changed vault
+.TP
+\fB\-\-backup\fR \fI<FILE>\fR
+With \-\-in\-place: copy the old vault to this new file first
+.TP
+\fB\-\-dry\-run\fR
+Plan and check the changes, write nothing
+.TP
+\fB\-\-self\-test\fR
+Run the write path on this vault in memory and report whether every record can be changed and proved; writes nothing, prints counts only
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIVAULT\fR>
+The vault file (.sub) to change
+.TP
+[\fICHANGES\fR]
+The changes, as JSON; \- reads them from standard input
+.SH "GLOBAL OPTIONS"
+.TP
+\fB\-\-db\fR \fI<PATH>\fR [default: ./b4.duckdb]
+Database file: written by `decrypt`, read by every other command
+.RS
+May also be specified with the \fBB4_DB\fR environment variable. 
+.RE
+.TP
+\fB\-\-vault\fR \fI<VAULT>\fR
+Vault to query directly, instead of the database file
+
+The query commands decrypt this vault into memory and read it there: no database file is read or written, and nothing decrypted is left on disk when the command ends. The password is needed on every call; it comes from B4_PASSWORD, a prompt or, without a terminal, an askpass program, as for `b4 decrypt`. decrypt, info and status ignore this option.
+.RS
+May also be specified with the \fBB4_VAULT\fR environment variable. 
+.RE
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fI<FORMAT>\fR
+Output format [default: table]
+
+table is made for reading: line breaks, control characters and text direction overrides in the data are replaced. csv, jsonl and json are data: written to a file or a pipe they are exact, byte for byte. Only when they are written to a terminal are the characters a terminal acts on (escape sequences, text direction overrides) made harmless: csv shows U+FFFD in their place, json and jsonl write them as \\uXXXX escapes.
+
+In json and jsonl a number that a double cannot hold exactly is a string of its digits: an integer beyond 2^53, a decimal of more than 15 significant digits.
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+table: Aligned text, fitted to the terminal
+.IP \(bu 2
+json: One JSON array of objects
+.IP \(bu 2
+jsonl: One JSON object per line
+.IP \(bu 2
+csv: Comma\-separated values with a header line
+.RE
+.TP
+\fB\-\-no\-header\fR
+Leave out the header line of table and csv output
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Do not print informational messages to stderr
+
+Silences progress and summary lines and the "no rows" note. Warnings and errors are still printed.
+.SH EXAMPLES
+.nf
+b4 apply Household.sub changes.json \-\-out Household\-new.sub
+    Write the changed vault to a new file.
+b4 apply Household.sub changes.json \-\-in\-place \-\-backup Household\-before.sub
+    Replace the vault after keeping a copy (Banking4 must be closed).
+.fi
+.SH A CHANGE SET
+.nf
+{"categories": [
+   {"op": "create", "name": "Freizeit:Bücher", "rules": "thalia"},
+   {"op": "set_rules", "name": "Lebensmittel", "rules": "rewe edeka"},
+   {"op": "rename", "from": "Haushaltswaren", "to": "Haushalt"},
+   {"op": "delete", "name": "Alt"}],
+ "bookings": [
+   {"account": 757073100, "id": 784879123, "category": "Lebensmittel"},
+   {"account": 757073100, "id": 784879200, "notes": "Bestellung",
+    "split": [{"amount": "\-52.17", "category": "Haushalt", "notes": "Titel"},
+              {"amount": "\-32.20", "category": "Freizeit"}]}]}
+A rename onto an existing category merges the two. Amounts are texts,
+negative for money leaving the account.
+.fi
+.SH "SEE ALSO"
+\fBb4\fR(1)
+.SH VERSION
+v0.1.0

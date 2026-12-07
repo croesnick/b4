@@ -13,6 +13,16 @@ All notable changes to b4 are documented here. The format follows
   written to disk; the password is asked for on every call. The sandbox of
   `b4 sql` is the same as for a file, except that statements may change the
   database in memory, which is gone when the command ends.
+- `b4 apply <VAULT> <CHANGES>`: changes categories and notes of bookings,
+  divides bookings into parts, and creates, renames, merges and deletes
+  categories and their keyword rules, from a JSON change set. Records are
+  edited on their stored bytes; before anything is written the new vault is
+  read back and proved to be the old one plus exactly the planned changes.
+  `--out FILE` writes a new file, `--in-place --backup FILE` replaces the
+  vault after copying it (refused while Banking4 runs or when the vault changed
+  since it was read), `--dry-run` writes nothing.
+- `b4 apply <VAULT> --self-test`: runs the whole write path on a vault in
+  memory and prints counts only.
 
 ## [0.1.0] - 2026-10-11
 

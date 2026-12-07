@@ -26,8 +26,9 @@ $ b4 sql "select category, sum(amount) from bookings where counted group by 1 or
 ```
 
 > **Unofficial.** This is an independent tool. It is not affiliated with or
-> endorsed by Subsembly GmbH, the maker of Banking4. It only ever reads a vault
-> and never writes to it. Use it on your own data and at your own risk.
+> endorsed by Subsembly GmbH, the maker of Banking4. Every command only reads a
+> vault, except `b4 apply`, which changes one only after proving the result and
+> only when told to. Use it on your own data and at your own risk.
 
 ## Why
 
@@ -46,6 +47,10 @@ result is an ordinary DuckDB file that you can query with `b4`, with the
   Delete the database file and the data is locked away again.
 - **Or keep nothing on disk.** With `--vault` every command decrypts the vault
   into memory instead ([details](#without-a-database-file---vault)).
+- **Change categories under proof.** `b4 apply` categorises and divides
+  bookings and rebuilds the category catalogue, and writes nothing unless the
+  rewritten vault is proved to be the old one plus exactly those changes
+  ([details](#changing-a-vault-b4-apply)).
 - **Asks where you are.** On a terminal `b4 decrypt` prompts without echo;
   started without one, it asks in a dialog through an askpass program, so an
   agent can refresh the database without the password passing through it.
@@ -448,6 +453,53 @@ a few megabytes. `decrypt`, `info` and `status` ignore `--vault`.
 - `b4 status --check` in a script: exit `0` means the database matches the
   vault as it is now.
 
+## Changing a vault: `b4 apply`
+
+Banking4 has no interface for categorising bookings from outside. `b4 apply`
+changes a vault directly, in a narrow and checked way:
+
+- the category and the note of a booking;
+- dividing a booking into parts with their own categories and notes, as
+  Banking4's "Buchung aufteilen" does;
+- new, renamed, merged and deleted categories, with every booking, payment,
+  standing order, payee, payer and mandate that names them;
+- the keyword rules of a category.
+
+The changes are a JSON file (`b4 apply --help` shows its format):
+
+```sh
+$ b4 apply Haushaltsbuch.sub changes.json --dry-run            # plan and prove, write nothing
+$ b4 apply Haushaltsbuch.sub changes.json --out Neu.sub        # write the proved vault to a new file
+$ b4 apply Haushaltsbuch.sub changes.json --in-place --backup Vorher.sub
+```
+
+How it keeps a vault whole:
+
+- **Only the named fields change.** Records are edited on their stored bytes:
+  a field gets its new value and every other byte stays as Banking4 wrote it,
+  including bytes of newer program versions `b4` does not know. A new record
+  (a part of a divided booking, a new category) is a copy of one Banking4
+  wrote with only the fields that make it new replaced. Files are replaced the
+  way Banking4 replaces them.
+- **Proved before anything is written.** The new vault is read back with the
+  same reader as every vault and compared with the old one: its bytes may
+  differ only where the changes were stored, it must load like the old one,
+  and every record must equal the old one plus exactly the planned change. If
+  any of that fails, nothing is written.
+- **The vault itself is never edited in place.** `--out` writes a new file.
+  `--in-place` refuses while Banking4 runs and refuses if the vault changed
+  since it was read; it first copies the old vault to `--backup`, then renames
+  the proved new vault over it, so the file is at every moment either the
+  whole old or the whole new vault.
+- **`--self-test`** runs all of this on a vault in memory and prints counts
+  only: whether every record can be located field by field and whether three
+  probe changes are proved. Run it once before the first real change.
+
+Quit Banking4 on every device that opens the vault before `--in-place`: a
+running Banking4 would save its own copy over the new one.
+[docs/editing.md](docs/editing.md) describes the editing model, the proof and
+how it was verified.
+
 ## What b4 reads and what it never reads
 
 A Banking4 vault holds two very different kinds of data: your financial
@@ -537,8 +589,11 @@ What that leaves open is listed, most important first, in
 
 ## Limitations
 
-- **Read-only, by design.** `b4` cannot change a vault, create bookings or talk
-  to a bank.
+- **Changes are narrow, by design.** Apart from `b4 apply`, which changes
+  categories, notes, splits and the category catalogue, `b4` cannot change a
+  vault, create bookings or talk to a bank. `b4 apply` does not divide
+  bookings stored in the old single-chunk layout, and refuses to rename
+  categories while invoices or signature folder items name them.
 - **One real vault.** Everything above was confirmed against a single real
   vault (German banks, EUR accounts). Vaults from other
   editions, platforms or much older versions may contain things `b4` has not
