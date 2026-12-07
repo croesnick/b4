@@ -86,6 +86,12 @@ impl Clusters {
         self.bytes.len()
     }
 
+    /// The whole snapshot, for the writer, which starts its new image from
+    /// a copy of it.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     /// The allocation unit in bytes.
     pub(crate) fn cluster_size(&self) -> usize {
         self.cluster_size

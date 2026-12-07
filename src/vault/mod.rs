@@ -4,8 +4,9 @@
 //! A vault is one file holding a small file system. Its header, allocation
 //! table and directories are stored in the clear; file contents are encrypted
 //! per file with a key that is unwrapped from the header with the password.
-//! This module gives read-only access to all of it and knows nothing about
-//! what the files mean.
+//! This module gives read access to all of it, and [`Vault::rewrite`] makes
+//! a new image with the contents of some files replaced (`write`). It knows
+//! nothing about what the files mean.
 //!
 //! # Reading a vault
 //!
@@ -125,6 +126,7 @@ mod error;
 mod fields;
 mod header;
 mod ripemd160;
+mod write;
 
 use std::fmt;
 use std::fs::File;
@@ -143,6 +145,7 @@ pub use error::{ChainFault, TableFault, VaultError};
 pub use header::{
     Cipher, Guid, Header, ParseGuidError, Timestamp, UtcDateTime, BANKING4_TYPE_GUID, HEADER_SIZE,
 };
+pub use write::{Replacement, Rewrite, WriteError};
 
 /// AES block size in bytes: the unit of file encryption (01 §4).
 const BLOCK: usize = 16;
@@ -432,6 +435,12 @@ impl Vault {
         &self.header
     }
 
+    /// The whole container as it was read, for checking a rewrite of it
+    /// byte for byte.
+    pub fn image(&self) -> &[u8] {
+        self.clusters.bytes()
+    }
+
     /// Size of the vault file in bytes.
     pub fn file_len(&self) -> u64 {
         self.clusters.file_len() as u64
@@ -483,6 +492,24 @@ impl Vault {
     /// Whether the vault has been unlocked.
     pub fn is_unlocked(&self) -> bool {
         self.key.is_some()
+    }
+
+    /// Unlock this vault with the key of `other`, without the password: for
+    /// an image [`rewrite`](Self::rewrite) made from `other`, whose header
+    /// and so whose key are the same. Fails with
+    /// [`VaultError::WrongPassword`] if the headers' key material differs.
+    pub fn unlock_like(&mut self, other: &Vault) -> Result<(), VaultError> {
+        let same = self.header.salt() == other.header.salt()
+            && self.header.salt_check() == other.header.salt_check()
+            && self.header.wrapped_key() == other.header.wrapped_key();
+        match (&other.key, same) {
+            (Some(key), true) => {
+                self.key = Some(key.duplicate());
+                Ok(())
+            }
+            (None, _) => Err(VaultError::Locked),
+            (_, false) => Err(VaultError::WrongPassword),
+        }
     }
 
     /// The entries of the root directory, in listing order.

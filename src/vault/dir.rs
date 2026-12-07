@@ -101,6 +101,12 @@ impl Entry {
 
     /// How an error message names the entry: the name is chosen by whoever
     /// wrote the vault, so control characters are escaped.
+    /// Offset of the entry's 64-byte slot in the container file: page `p`
+    /// is cluster `p`, at `(p + 1) * cluster_size` (01 §2, §7.1).
+    pub(crate) fn slot_offset(&self, cluster_size: usize) -> usize {
+        (self.origin.page as usize + 1) * cluster_size + self.origin.slot * ENTRY_SIZE
+    }
+
     pub(crate) fn label(&self) -> String {
         format!("entry {:?}", self.name)
     }

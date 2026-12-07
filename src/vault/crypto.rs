@@ -15,7 +15,7 @@ use std::fmt;
 use aes::cipher::generic_array::GenericArray;
 use aes::cipher::inout::InOutBuf;
 use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
-use aes::{Aes128Dec, Aes192Dec, Aes256Dec, Aes256Enc};
+use aes::{Aes128Dec, Aes128Enc, Aes192Dec, Aes192Enc, Aes256Dec, Aes256Enc};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::error::VaultError;
@@ -57,6 +57,27 @@ impl ContentKey {
             Self::Aes128(key) => decrypt_blocks(&Aes128Dec::new(as_key(key)), buf),
             Self::Aes192(key) => decrypt_blocks(&Aes192Dec::new(as_key(key)), buf),
             Self::Aes256(key) => decrypt_blocks(&Aes256Dec::new(as_key(key)), buf),
+        }
+    }
+
+    /// Encrypt `buf` in place, block by block (01 §8.2): the inverse of
+    /// [`decrypt`](Self::decrypt). `buf` must be a whole number of 16-byte
+    /// blocks; a shorter remainder would be left as it is.
+    pub(crate) fn encrypt(&self, buf: &mut [u8]) {
+        match self {
+            Self::Aes128(key) => encrypt_blocks(&Aes128Enc::new(as_key(key)), buf),
+            Self::Aes192(key) => encrypt_blocks(&Aes192Enc::new(as_key(key)), buf),
+            Self::Aes256(key) => encrypt_blocks(&Aes256Enc::new(as_key(key)), buf),
+        }
+    }
+
+    /// A second copy of the key, for unlocking the image a write produced
+    /// without asking for the password again. Wiped on drop like this one.
+    pub(crate) fn duplicate(&self) -> Self {
+        match self {
+            Self::Aes128(key) => Self::Aes128(key.clone()),
+            Self::Aes192(key) => Self::Aes192(key.clone()),
+            Self::Aes256(key) => Self::Aes256(key.clone()),
         }
     }
 

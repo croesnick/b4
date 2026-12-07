@@ -87,6 +87,8 @@ strip = true
 [lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
+# `cargo kani` sets cfg(kani) for the proof harnesses.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
