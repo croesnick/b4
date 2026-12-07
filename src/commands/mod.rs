@@ -50,6 +50,7 @@
 
 mod account_ref;
 mod accounts;
+mod apply;
 mod booking_filter;
 mod bookings;
 mod categories;
@@ -85,6 +86,7 @@ pub fn run(cli: &Cli) -> Result<(), Error> {
     let globals = &cli.globals;
     match &cli.command {
         Command::Decrypt(args) => decrypt::run(args, globals),
+        Command::Apply(args) => apply::run(args, globals),
         Command::Info(args) => info::run(args, globals),
         Command::Status(args) => status::run(args, globals),
         Command::Accounts(command) => accounts::run(command, globals),

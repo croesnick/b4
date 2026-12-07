@@ -57,13 +57,13 @@ pub fn into_memory(path: &Path) -> Result<Database, Error> {
 
 /// A vault read, unlocked and loaded, with what the database records about
 /// its file.
-struct Unlocked {
-    vault: Vault,
-    snapshot: Snapshot,
+pub(super) struct Unlocked {
+    pub(super) vault: Vault,
+    pub(super) snapshot: Snapshot,
     /// [`absolute`] path of the vault file.
     path: PathBuf,
     size: u64,
-    checksum: String,
+    pub(super) checksum: String,
 }
 
 impl Unlocked {
@@ -82,7 +82,7 @@ impl Unlocked {
 ///
 /// The vault is opened for reading only, read once into memory and closed;
 /// the password is used to unlock and dropped at once.
-fn unlock(path: &Path, from_stdin: bool) -> Result<Unlocked, Error> {
+pub(super) fn unlock(path: &Path, from_stdin: bool) -> Result<Unlocked, Error> {
     let bytes = read_vault(path)?;
     let checksum = db::content_checksum(&bytes);
     let size = bytes.len() as u64;
@@ -119,7 +119,7 @@ fn absolute(path: &Path) -> PathBuf {
 
 /// The whole vault file, read in one pass through a handle opened for
 /// reading only.
-fn read_vault(path: &Path) -> Result<Vec<u8>, Error> {
+pub(super) fn read_vault(path: &Path) -> Result<Vec<u8>, Error> {
     let context = format!("cannot read the vault file {}", path.display());
     let file = File::open(path).context(&context)?;
     let len = file.metadata().context(&context)?.len();

@@ -100,6 +100,7 @@ fn required_arguments(path: &Path) -> &'static [&'static str] {
     let words: Vec<&str> = path.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["decrypt"] | ["info"] => &["vault.sub"],
+        ["apply"] => &["vault.sub", "changes.json", "--dry-run"],
         ["accounts", "show"] => &["giro"],
         ["bookings", "show"] => &["1"],
         ["bookings", "summary"] => &["--by", "month"],
@@ -436,7 +437,7 @@ fn the_password_switch_takes_no_value() {
 // --- runtime errors ---
 
 /// The commands that never open a database.
-const WITHOUT_DATABASE: &[&[&str]] = &[&["decrypt"], &["info"], &["completions"]];
+const WITHOUT_DATABASE: &[&[&str]] = &[&["decrypt"], &["info"], &["apply"], &["completions"]];
 
 #[test]
 fn a_runtime_error_exits_with_1_and_a_plain_error_prefix() {

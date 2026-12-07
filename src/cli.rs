@@ -266,6 +266,31 @@ pub enum Command {
     /// read-only, and the bank access data in it is skipped without being read.
     Decrypt(DecryptArgs),
 
+    /// Change bookings and categories in a vault, and prove the result
+    ///
+    /// Read the changes from CHANGES (a JSON file, or - for standard input):
+    /// categories and notes of bookings, splits of bookings into parts, and
+    /// new, renamed, merged or deleted categories and their keyword rules.
+    /// See the examples for the format.
+    ///
+    /// Each change is made on the stored bytes of the records it concerns;
+    /// every other byte of the vault stays as Banking4 wrote it. Before
+    /// anything is written, the new vault is read back with the same reader
+    /// as every vault and compared with the old one: its bytes may differ
+    /// only where the changes were stored, it must load like the old one, and
+    /// every record must equal the old one plus exactly the planned changes.
+    /// If any of that fails, nothing is written.
+    ///
+    /// With --out the checked vault goes to a new file and VAULT is not
+    /// touched. With --in-place VAULT is replaced, but only while Banking4
+    /// is not running and only if the file has not changed since it was
+    /// read; the old file is first copied to --backup, and the new one is
+    /// renamed into place, so VAULT is at every moment either whole old or
+    /// whole new. --dry-run checks without writing.
+    ///
+    /// The password is asked for as with `b4 decrypt`.
+    Apply(ApplyArgs),
+
     /// Show a vault's header without the password
     ///
     /// Show what a vault says about itself in its unencrypted header: format
@@ -443,6 +468,60 @@ impl DecryptArgs {
     pub fn target<'a>(&'a self, globals: &'a Globals) -> &'a Path {
         self.out.as_deref().unwrap_or(&globals.db)
     }
+}
+
+/// Arguments of `b4 apply`.
+#[derive(Debug, Clone, Args)]
+#[command(after_long_help = r#"Examples:
+  b4 apply Household.sub changes.json --out Household-new.sub
+      Write the changed vault to a new file.
+  b4 apply Household.sub changes.json --in-place --backup Household-before.sub
+      Replace the vault after keeping a copy (Banking4 must be closed).
+
+A change set:
+  {"categories": [
+     {"op": "create", "name": "Freizeit:Bücher", "rules": "thalia"},
+     {"op": "set_rules", "name": "Lebensmittel", "rules": "rewe edeka"},
+     {"op": "rename", "from": "Haushaltswaren", "to": "Haushalt"},
+     {"op": "delete", "name": "Alt"}],
+   "bookings": [
+     {"account": 757073100, "id": 784879123, "category": "Lebensmittel"},
+     {"account": 757073100, "id": 784879200, "notes": "Bestellung",
+      "split": [{"amount": "-52.17", "category": "Haushalt", "notes": "Titel"},
+                {"amount": "-32.20", "category": "Freizeit"}]}]}
+
+A rename onto an existing category merges the two. Amounts are texts,
+negative for money leaving the account."#)]
+#[command(group(clap::ArgGroup::new("target").required(true).args(["out", "in_place", "dry_run", "self_test"])))]
+pub struct ApplyArgs {
+    /// The vault file (.sub) to change
+    #[arg(value_name = "VAULT", value_parser = parse_path, value_hint = ValueHint::FilePath)]
+    pub vault: PathBuf,
+
+    /// The changes, as JSON; - reads them from standard input
+    #[arg(value_name = "CHANGES", value_parser = parse_path, value_hint = ValueHint::FilePath, required_unless_present = "self_test")]
+    pub changes: Option<PathBuf>,
+
+    /// Write the changed vault to this new file
+    #[arg(long, value_name = "FILE", value_parser = parse_path, value_hint = ValueHint::FilePath)]
+    pub out: Option<PathBuf>,
+
+    /// Replace VAULT with the changed vault
+    #[arg(long, requires = "backup")]
+    pub in_place: bool,
+
+    /// With --in-place: copy the old vault to this new file first
+    #[arg(long, value_name = "FILE", value_parser = parse_path, value_hint = ValueHint::FilePath)]
+    pub backup: Option<PathBuf>,
+
+    /// Plan and check the changes, write nothing
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Run the write path on this vault in memory and report whether every
+    /// record can be changed and proved; writes nothing, prints counts only
+    #[arg(long, conflicts_with = "changes")]
+    pub self_test: bool,
 }
 
 /// Arguments of `b4 info`.
