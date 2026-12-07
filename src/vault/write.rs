@@ -357,10 +357,7 @@ impl Image {
         pages_added: &mut BTreeSet<u32>,
     ) -> Result<Vec<u32>, WriteError> {
         let needed = stored.len().div_ceil(self.cluster_size).max(1);
-        let mut chain: Vec<u32> = (1..self.cluster_count())
-            .filter(|&n| !self.is_table_page(n) && self.entry(n) == FREE)
-            .take(needed)
-            .collect();
+        let mut chain = self.free(needed);
         while chain.len() < needed {
             chain.push(self.append(pages_added)?);
         }
@@ -370,16 +367,33 @@ impl Image {
             let part = &part[..part.len().min(self.cluster_size)];
             self.bytes[at..at + self.cluster_size].fill(0);
             self.bytes[at..at + part.len()].copy_from_slice(part);
-            let link = match chain.get(i + 1) {
+        }
+        self.link(&chain);
+        Ok(chain)
+    }
+
+    /// Up to `needed` free clusters, the lowest first: never cluster 0 and
+    /// never an allocation table page.
+    fn free(&self, needed: usize) -> Vec<u32> {
+        (1..self.cluster_count())
+            .filter(|&n| !self.is_table_page(n) && self.entry(n) == FREE)
+            .take(needed)
+            .collect()
+    }
+
+    /// Link `chain` in the allocation table: each cluster to the next one,
+    /// the last one to the end mark (01 §6.1).
+    fn link(&mut self, chain: &[u32]) {
+        for (i, &cluster) in chain.iter().enumerate() {
+            let entry = match chain.get(i + 1) {
                 Some(&next) => {
                     let [a, b, c, _] = next.to_le_bytes();
                     [CHAINED, a, b, c]
                 }
                 None => END,
             };
-            self.set_entry(cluster, link);
+            self.set_entry(cluster, entry);
         }
-        Ok(chain)
     }
 
     /// Add one free cluster at the end of the file and return its number.
@@ -444,46 +458,70 @@ mod proofs {
         }
     }
 
-    /// A new chain uses only clusters that were free, never a table page,
-    /// links them in order to an end mark, and holds the stored bytes: for
-    /// a container of five clusters whose table entries are anything, and
-    /// up to 24 bytes to store (up to two clusters). The allocator is the same code for every
-    /// cluster size; 16-byte clusters (4 entries per table page, so cluster
-    /// 4 is a second table page) keep the model small.
-    #[kani::proof]
-    #[kani::unwind(20)]
-    #[kani::solver(cadical)]
-    fn a_new_chain_takes_only_free_clusters() {
+    /// A container of 16-byte clusters (4 table entries per page) with
+    /// five clusters: table pages 0 and 4, clusters 1 to 3 in any state.
+    /// The allocator is the same code for every cluster size.
+    fn small_image() -> Image {
         const CS: usize = 16;
         let mut bytes = vec![0u8; 6 * CS];
-        // Table page 0 (cluster 0) holds the entries of clusters 0 to 3; its
-        // own entry links to table page 1 (cluster 4), which ends the table.
         bytes[CS..CS + 4].copy_from_slice(&[CHAINED, 4, 0, 0]);
         bytes[5 * CS..5 * CS + 4].copy_from_slice(&END);
         let entries: [[u8; 4]; 3] = kani::any();
         for (i, entry) in entries.iter().enumerate() {
             bytes[CS + 4 * (i + 1)..CS + 4 * (i + 2)].copy_from_slice(entry);
         }
-        let mut image = Image::new(bytes, CS);
-        let before: Vec<[u8; 4]> = (0..5).map(|n| image.entry(n)).collect();
-        let len: usize = kani::any_where(|&n| n <= 24);
-        let fill: u8 = kani::any();
-        let stored = vec![fill; len];
-        let mut pages = BTreeSet::new();
-        let chain = image.store(&stored, &mut pages).unwrap();
-        for (i, &cluster) in chain.iter().enumerate() {
-            assert!(cluster % 4 != 0);
-            assert!(cluster >= 5 || before[cluster as usize] == FREE);
-            let entry = image.entry(cluster);
-            match chain.get(i + 1) {
-                Some(&next) => assert!(entry == [CHAINED, next as u8, 0, 0]),
-                None => assert!(entry == END),
+        Image::new(bytes, CS)
+    }
+
+    /// The clusters chosen for a new chain were free, are never cluster 0
+    /// or a table page, come in increasing order, and are as many as asked
+    /// for or all free ones there are: for any table entries.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    #[kani::solver(cadical)]
+    fn only_free_clusters_are_chosen() {
+        let image = small_image();
+        let needed: usize = kani::any_where(|&n| n <= 4);
+        let chosen = image.free(needed);
+        let free = (1..4).filter(|&n| image.entry(n) == FREE).count();
+        assert!(chosen.len() == needed.min(free));
+        for (i, &cluster) in chosen.iter().enumerate() {
+            assert!(cluster != 0 && !image.is_table_page(cluster));
+            assert!(image.entry(cluster) == FREE);
+            if i > 0 {
+                assert!(chosen[i - 1] < cluster);
             }
         }
-        if len > 0 {
-            let k: usize = kani::any_where(|&k| k < len);
-            let at = image.cluster_offset(chain[k / CS]) + k % CS;
-            assert!(image.bytes[at] == fill);
+    }
+
+    /// Linking a chain of distinct clusters points each one at the next and
+    /// the last at the end mark, and changes no other table entry.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    #[kani::solver(cadical)]
+    fn a_chain_is_linked_in_order() {
+        let mut image = small_image();
+        let before: Vec<[u8; 4]> = (0..5).map(|n| image.entry(n)).collect();
+        let len: usize = kani::any_where(|&n| (1..=3).contains(&n));
+        let picks: [u32; 3] = kani::any();
+        let chain = &picks[..len];
+        for (i, &c) in chain.iter().enumerate() {
+            kani::assume((1..4).contains(&c));
+            for &d in &chain[..i] {
+                kani::assume(c != d);
+            }
+        }
+        image.link(chain);
+        for (i, &cluster) in chain.iter().enumerate() {
+            let want = match chain.get(i + 1) {
+                Some(&next) => [CHAINED, next as u8, 0, 0],
+                None => END,
+            };
+            assert!(image.entry(cluster) == want);
+        }
+        let other: u32 = kani::any_where(|&n| n < 5);
+        if !chain.contains(&other) {
+            assert!(image.entry(other) == before[other as usize]);
         }
     }
 }

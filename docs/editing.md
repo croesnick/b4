@@ -96,8 +96,10 @@ and renamed over the vault, and the vault must read back as written.
   (`cargo kani --lib`; the harnesses are under `#[cfg(kani)]` in
   `src/edit/proofs.rs` and `src/vault/write.rs`): every decimal reads back bit
   for bit; the byte scan is correct for all pairs of 8-byte images and any two
-  ranges; and, within their stated bounds, length prefixes, `patch_one` and the
-  allocation of a new chain.
+  ranges; and, within their stated bounds, length prefixes, `patch_one` (the
+  chunk structure stays intact), the choice of clusters for a new chain (only
+  free ones, never a table page) and its linking in the allocation table
+  (in order, to an end mark, no other entry touched).
 - **Real vault.** `--self-test` on a real vault (11,737 records, Mac build):
   every record located with no disagreement, and all three probe changes
   proved.
