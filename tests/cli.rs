@@ -183,7 +183,7 @@ fn the_top_level_help_explains_the_model() {
         "Every other command reads only that database and never needs the password",
         "To \"lock\" the data again, delete the database file",
         "to refresh it, run `b4 decrypt` again",
-        "A vault is only ever read, never changed",
+        "Only `b4 apply` changes a vault, and only after proving the result",
     ] {
         assert!(unwrapped.contains(needle), "missing {needle:?} in:\n{help}");
     }

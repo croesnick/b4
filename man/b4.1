@@ -12,7 +12,7 @@ b4 works in two steps. `b4 decrypt` reads a Banking4 vault (.sub), asks for its 
 .PP
 The database is the file given with \-\-db, else the one named by the environment variable B4_DB, else ./b4.duckdb.
 .PP
-A vault is only ever read, never changed. Bank access data stored in a vault (logins, keys, TAN settings) is never read and never reaches the database.
+Only \fBb4 apply\fR changes a vault, and only after proving the result; every other command only reads it. Bank access data stored in a vault (logins, keys, TAN settings) is never read and never reaches the database.
 .SH OPTIONS
 .TP
 \fB\-h\fR, \fB\-\-help\fR

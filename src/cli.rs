@@ -47,8 +47,9 @@ const FILTERS: &str = "Filters";
 /// The database is the file given with --db, else the one named by the
 /// environment variable B4_DB, else ./b4.duckdb.
 ///
-/// A vault is only ever read, never changed. Bank access data stored in a vault
-/// (logins, keys, TAN settings) is never read and never reaches the database.
+/// Only `b4 apply` changes a vault, and only after proving the result; every
+/// other command only reads it. Bank access data stored in a vault (logins,
+/// keys, TAN settings) is never read and never reaches the database.
 #[derive(Debug, Parser)]
 #[command(
     name = "b4",
